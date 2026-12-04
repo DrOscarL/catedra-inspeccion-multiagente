@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Votación</title>
+<style>
+:root{--navy:#003C58;--teal:#007D80;--grey:#52636B;--line:#D3E0E4;--bg:#F4F7F8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--navy);font:17px/1.45 Arial,Helvetica,sans-serif}
+header{background:var(--navy);color:#fff;padding:12px 16px;font-weight:bold;font-size:15px}
+main{max-width:520px;margin:auto;padding:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+h1{font-size:21px;margin:0 0 6px}.muted{color:var(--grey);font-size:14.5px;margin:4px 0}
+.opts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
+.opts2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+button{border:2px solid var(--line);background:#fff;color:var(--navy);border-radius:10px;padding:14px 4px;font-size:18px;font-weight:bold}
+button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+#enviar{width:100%;background:var(--navy);border-color:var(--navy);color:#fff;padding:16px;font-size:19px}
+#enviar:disabled{opacity:.45}
+.eq{font:19px 'Times New Roman',serif;text-align:center;background:#EEF4F5;border-radius:8px;padding:8px;margin:8px 0}
+#estado{text-align:center;font-weight:bold;min-height:24px;margin-top:10px}
+</style>
+</head>
+<body>
+<header>Cátedra pública · Universidad de Valparaíso</header>
+<main>
+<div class="card"><h1>¿Aumentar la motivación intrínseca mejora necesariamente el desempeño global?</h1>
+<p class="muted">Configure la flota de cinco robots de inspección. Se aplicará la mediana de λ y la opción de memoria con mayoría.</p></div>
+<div class="card"><b>Intensidad de la motivación intrínseca λ</b>
+<div class="eq"><i>r</i> = <i>r</i><sup>ext</sup> + λ <i>r</i><sup>int</sup></div>
+<div class="opts" id="lams"></div>
+<p class="muted">λ = 0: sin motivación intrínseca. λ = 1: máxima influencia del aburrimiento.</p></div>
+<div class="card"><b>Memoria colectiva (feromona compartida)</b>
+<div class="opts2"><button id="m1">Sí</button><button id="m0">No</button></div>
+<p class="muted">Con memoria, los robots conocen las zonas ya inspeccionadas por toda la flota.</p></div>
+<button id="enviar" disabled>Enviar voto</button>
+<div id="estado"></div>
+</main>
+<script>
+const TOPIC="uvinsp-12d024528b00", BASE="https://ntfy.sh/"+TOPIC;
+let lam=null, mem=null, ronda=null;
+let id; try{id=localStorage.getItem('uvid')||Math.random().toString(36).slice(2,10);localStorage.setItem('uvid',id)}catch(e){id=Math.random().toString(36).slice(2,10)}
+const est=document.getElementById('estado'), env=document.getElementById('enviar');
+document.getElementById('lams').innerHTML=[0,0.25,0.5,0.75,1].map(l=>`<button data-l="${l}">${String(l).replace('.',',')}</button>`).join('');
+function ui(){document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',+b.dataset.l===lam));
+  document.getElementById('m1').classList.toggle('on',mem===1);document.getElementById('m0').classList.toggle('on',mem===0);
+  env.disabled=(lam===null||mem===null)}
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{lam=+b.dataset.l;ui()});
+document.getElementById('m1').onclick=()=>{mem=1;ui()};document.getElementById('m0').onclick=()=>{mem=0;ui()};
+async function buscarRonda(){
+  const r=await fetch(BASE+"/json?poll=1&since=3h",{cache:'no-store'});const txt=await r.text();let ult=null;
+  for(const l of txt.split('\n')){if(!l.trim())continue;try{const m=JSON.parse(l);if(m.event!=='message')continue;const d=JSON.parse(m.message);if(d.tipo==='ronda')ult=d.r}catch(e){}}
+  return ult}
+env.onclick=async()=>{env.disabled=true;est.style.color='#52636B';est.textContent='Enviando…';
+  try{ronda=await buscarRonda();
+    if(!ronda){est.style.color='#A53E53';est.textContent='La votación aún no está abierta. Intente nuevamente en unos segundos.';ui();return}
+    const r=await fetch(BASE,{method:'POST',body:JSON.stringify({tipo:'voto',r:ronda,id,l:lam,m:mem})});
+    if(!r.ok)throw new Error(r.status);
+    est.style.color='#007D80';est.textContent=`Voto registrado: λ = ${String(lam).replace('.',',')}, memoria ${mem?'sí':'no'}. Puede cambiarlo y volver a enviar.`;
+  }catch(e){est.style.color='#A53E53';est.textContent='No se pudo enviar. Revise la conexión e intente nuevamente.'}
+  ui()};
+ui();
+</script>
+</body>
+</html>
